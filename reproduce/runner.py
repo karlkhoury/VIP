@@ -254,6 +254,9 @@ class Study:
         return self._write(self.rx_priority_name(lam, max_per_task), cfg)
 
     # ── running ──────────────────────────────────────────────────────────────
+    ENTRY = "reproduce.run_experiment"     # module each run launches (subclasses may change it)
+    KEEP = ("seed ", "[warmup", "[allocator", "[ib", "[rx", "attention-rule", "Error", "error", "Traceback")
+
     def done_seeds(self, name):
         return [s for s in self.seeds
                 if os.path.exists(os.path.join(self.run_dir(name), f"seed{s}", "per_sentence.csv.gz"))]
@@ -267,13 +270,13 @@ class Study:
             return
         env = dict(os.environ, PYTHONUNBUFFERED="1", TOKENIZERS_PARALLELISM="false",
                    HF_HUB_DISABLE_SYMLINKS_WARNING="1")
-        cmd = [sys.executable, "-m", "reproduce.run_experiment", "--config", config_path,
+        cmd = [sys.executable, "-m", self.ENTRY, "--config", config_path,
                "--seeds", *map(str, todo)]
         if self.smoke:
             cmd += ["--device", "cpu"]
         os.makedirs(self.run_dir(name), exist_ok=True)
         log = os.path.join(self.run_dir(name), "run.log")
-        keep = ("seed ", "[warmup", "[allocator", "[ib", "[rx", "attention-rule", "Error", "error", "Traceback")
+        keep = self.KEEP
         print(f"[run] {name}: seeds {todo}")
         with open(log, "a", encoding="utf-8") as f, subprocess.Popen(
                 cmd, cwd=REPO, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
