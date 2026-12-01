@@ -103,6 +103,19 @@ class Realization:
         self.h = sample_fading(shape, channel, generator).to(device)
         self.n0 = _cn(shape, generator).to(device)
 
+    @classmethod
+    def from_arrays(cls, h: torch.Tensor, n0: torch.Tensor, channel: str = "custom") -> "Realization":
+        """
+        A realization with given fading h and unit-variance noise n0 (same shape), e.g. the
+        block-fading sub-channels of tokenalloc/placement.py after a token-to-sub-channel
+        mapping. apply() is unchanged: y = h x + sigma n0, then zero forcing.
+        """
+        if h.shape != n0.shape:
+            raise ValueError(f"h {tuple(h.shape)} and n0 {tuple(n0.shape)} differ")
+        obj = cls.__new__(cls)
+        obj.channel, obj.h, obj.n0 = channel, h, n0
+        return obj
+
     def apply(self, x: torch.Tensor, snr_db: torch.Tensor) -> torch.Tensor:
         """
         Send x through the channel and zero-force it. snr_db is [B] (per sentence);

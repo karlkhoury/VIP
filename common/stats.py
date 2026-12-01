@@ -15,9 +15,24 @@ UNIT = ["seed", "channel", "snr_db", "sentence_id"]
 
 
 def paired_bootstrap(a: np.ndarray, b: np.ndarray, n_resamples: int = 10_000,
-                     alpha: float = 0.05, seed: int = 0):
-    """Mean of (a - b) with a percentile bootstrap CI. a, b are aligned per unit."""
+                     alpha: float = 0.05, seed: int = 0, clusters=None):
+    """
+    Mean of (a - b) with a percentile bootstrap CI. a, b are aligned per unit.
+    clusters (optional, one label per unit, e.g. the sentence id): resample whole clusters
+    with replacement, keeping all their units (every seed and SNR of a sentence) together.
+    The same sentence is evaluated many times, so its units are correlated; resampling
+    units independently would give intervals that are too narrow.
+    """
     d = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    if clusters is not None:
+        g = pd.DataFrame({"c": np.asarray(clusters), "d": d}).groupby("c").d.agg(["sum", "count"])
+        S, C = g["sum"].values, g["count"].values.astype(np.float64)
+        rng = np.random.default_rng(seed)
+        w = rng.multinomial(len(S), np.full(len(S), 1.0 / len(S)), size=n_resamples)
+        means = (w @ S) / (w @ C)
+        lo, hi = np.quantile(means, [alpha / 2, 1 - alpha / 2])
+        return {"delta": float(d.mean()), "lo": float(lo), "hi": float(hi),
+                "significant": bool(lo > 0 or hi < 0), "n_units": int(len(d)), "n_clusters": int(len(S))}
     rng = np.random.default_rng(seed)
     n = len(d)
     means = np.empty(n_resamples)
